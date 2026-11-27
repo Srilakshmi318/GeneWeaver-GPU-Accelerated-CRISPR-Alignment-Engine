@@ -1,0 +1,8 @@
+
+numpy
+biopython
+numba
+dask[distributed]
+textual
+matplotlib
+pytest

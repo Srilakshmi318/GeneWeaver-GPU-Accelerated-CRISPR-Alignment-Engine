@@ -1,13 +1,23 @@
 
 import numpy as np
-from numba import cuda
 import time
+from numba import cuda
 
+
+# ==========================================
+# GENEWEAVER CUDA CRISPR ALIGNMENT KERNEL
+# ==========================================
 
 @cuda.jit
-def crispr_kernel(genome, guide, max_mismatches,
-                  positions, strands, mismatch_counts, penalties):
-
+def crispr_kernel(
+    genome,
+    guide,
+    max_mismatches,
+    positions,
+    strands,
+    mismatch_counts,
+    penalties
+):
     idx = cuda.grid(1)
 
     n = genome.size
@@ -23,8 +33,10 @@ def crispr_kernel(genome, guide, max_mismatches,
 
     pam_start = idx + m
 
-    if (genome[pam_start + 1] == 71 and
-            genome[pam_start + 2] == 71):
+    if (
+        genome[pam_start + 1] == 71
+        and genome[pam_start + 2] == 71
+    ):
 
         mismatches = 0
         penalty = 0
@@ -51,17 +63,19 @@ def crispr_kernel(genome, guide, max_mismatches,
     # REVERSE STRAND: CCN + TARGET
     # ---------------------------------
 
-    if (genome[idx] == 67 and
-            genome[idx + 1] == 67):
+    if (
+        genome[idx] == 67
+        and genome[idx + 1] == 67
+    ):
 
         mismatches = 0
         penalty = 0
 
         for j in range(m):
 
-            # Reverse complement comparison
             base = genome[idx + 3 + m - 1 - j]
 
+            # Reverse complement
             if base == 65:
                 base = 84
             elif base == 84:
@@ -90,7 +104,15 @@ def crispr_kernel(genome, guide, max_mismatches,
             penalties[output_index] = penalty
 
 
-def scan_crispr_gpu(genome, guide, max_mismatches=3):
+# ==========================================
+# GPU SCANNING FUNCTION
+# ==========================================
+
+def scan_crispr_gpu(
+    genome,
+    guide,
+    max_mismatches=3
+):
 
     genome = genome.upper()
     guide = guide.upper()
@@ -111,14 +133,23 @@ def scan_crispr_gpu(genome, guide, max_mismatches=3):
 
     start_time = time.perf_counter()
 
+    # Transfer genome to GPU
     g = cuda.to_device(
-        np.frombuffer(genome.encode("ascii"), dtype=np.uint8).copy()
+        np.frombuffer(
+            genome.encode("ascii"),
+            dtype=np.uint8
+        ).copy()
     )
 
+    # Transfer guide to GPU
     q = cuda.to_device(
-        np.frombuffer(guide.encode("ascii"), dtype=np.uint8).copy()
+        np.frombuffer(
+            guide.encode("ascii"),
+            dtype=np.uint8
+        ).copy()
     )
 
+    # Allocate GPU output arrays
     d_positions = cuda.to_device(
         np.full(2 * total, -1, dtype=np.int32)
     )
@@ -135,17 +166,23 @@ def scan_crispr_gpu(genome, guide, max_mismatches=3):
         np.full(2 * total, -1, dtype=np.int32)
     )
 
+    # CUDA kernel launch
     threads = 128
     blocks = (total + threads - 1) // threads
 
     crispr_kernel[blocks, threads](
-        g, q, max_mismatches,
-        d_positions, d_strands,
-        d_mismatches, d_penalties
+        g,
+        q,
+        max_mismatches,
+        d_positions,
+        d_strands,
+        d_mismatches,
+        d_penalties
     )
 
     cuda.synchronize()
 
+    # Copy results back to CPU
     positions = d_positions.copy_to_host()
     strands = d_strands.copy_to_host()
     mismatches = d_mismatches.copy_to_host()
@@ -162,20 +199,43 @@ def scan_crispr_gpu(genome, guide, max_mismatches=3):
             strand = "+" if strands[i] == 1 else "-"
 
             if strand == "+":
-                target = genome[positions[i]:positions[i] + m]
-                pam = genome[positions[i] + m:positions[i] + m + 3]
+
+                target = genome[
+                    positions[i]:positions[i] + m
+                ]
+
+                pam = genome[
+                    positions[i] + m:
+                    positions[i] + m + 3
+                ]
 
             else:
+
                 target = "".join(
-                    {"A": "T", "T": "A", "C": "G", "G": "C"}[b]
+                    {
+                        "A": "T",
+                        "T": "A",
+                        "C": "G",
+                        "G": "C"
+                    }[b]
                     for b in reversed(
-                        genome[positions[i]:positions[i] + m]
+                        genome[
+                            positions[i]:positions[i] + m
+                        ]
                     )
                 )
 
-                pam_reference = genome[positions[i] - 3:positions[i]]
+                pam_reference = genome[
+                    positions[i] - 3:positions[i]
+                ]
+
                 pam = "".join(
-                    {"A": "T", "T": "A", "C": "G", "G": "C"}[b]
+                    {
+                        "A": "T",
+                        "T": "A",
+                        "C": "G",
+                        "G": "C"
+                    }[b]
                     for b in reversed(pam_reference)
                 )
 
@@ -191,34 +251,43 @@ def scan_crispr_gpu(genome, guide, max_mismatches=3):
     return results, elapsed
 
 
-# ---------------------------------
+# ==========================================
 # TEST GENEWEAVER CUDA ENGINE
-# ---------------------------------
+# Runs only when this file is executed directly
+# ==========================================
 
-test_genome = "ATCGATCGATCGGATCCGATCGATCGATCG"
-test_guide = "ATCGAT"
+if __name__ == "__main__":
 
-results, execution_time = scan_crispr_gpu(
-    test_genome,
-    test_guide,
-    max_mismatches=2
-)
+    if not cuda.is_available():
+        print("CUDA GPU is not available.")
+        print("Please run this program in Google Colab with GPU enabled.")
 
-print("\nGENEWEAVER - INTEGRATED CRISPR GPU ENGINE")
-print("=" * 55)
+    else:
 
-print("GPU:", cuda.get_current_device().name)
-print("Guide:", test_guide)
+        test_genome = "ATCGATCGATCGGATCCGATCGATCGATCG"
+        test_guide = "ATCGAT"
 
-for result in results:
+        results, execution_time = scan_crispr_gpu(
+            test_genome,
+            test_guide,
+            max_mismatches=2
+        )
 
-    print("\nPosition:", result["position"])
-    print("Strand:", result["strand"])
-    print("Target:", result["target"])
-    print("PAM:", result["pam"])
-    print("Mismatches:", result["mismatches"])
-    print("Penalty:", result["penalty"])
+        print("\nGENEWEAVER - INTEGRATED CRISPR GPU ENGINE")
+        print("=" * 55)
 
-print("\nTotal CRISPR candidates:", len(results))
-print("Execution time:", execution_time, "seconds")
-print("\nGPU CRISPR scanning completed!")
+        print("GPU:", cuda.get_current_device().name)
+        print("Guide:", test_guide)
+
+        for result in results:
+
+            print("\nPosition:", result["position"])
+            print("Strand:", result["strand"])
+            print("Target:", result["target"])
+            print("PAM:", result["pam"])
+            print("Mismatches:", result["mismatches"])
+            print("Penalty:", result["penalty"])
+
+        print("\nTotal CRISPR candidates:", len(results))
+        print("Execution time:", execution_time, "seconds")
+        print("\nGPU CRISPR scanning completed!")
