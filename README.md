@@ -225,3 +225,27 @@ GeneWeaver – GPU-Accelerated CRISPR Alignment Engine
 **GitHub Repository:**
 
 https://github.com/Srilakshmi318/GeneWeaver-GPU-Accelerated-CRISPR-Alignment-Engine
+
+## 10. Performance Benchmark
+
+GeneWeaver was tested using a synthetic genome of 500,000 bases and a 20-base guide sequence on an NVIDIA Tesla T4 GPU.
+
+### CPU vs GPU Comparison
+
+| Implementation | Execution Time |
+|---|---:|
+| Basic Python CPU | 0.891321 seconds |
+| GPU | 0.004249 seconds |
+| Optimized CPU (Numba) | 0.006142 seconds |
+| GPU (optimized comparison) | 0.005349 seconds |
+
+- Speedup over basic Python CPU: 209.75x
+- Speedup over optimized CPU: approximately 1.15x
+
+### Benchmark Graph
+
+![GeneWeaver Benchmark Comparison](benchmarks/benchmark_comparison.png)
+
+### Detailed Benchmark Report
+
+See [Benchmark Report](benchmarks/benchmark_report.md) for the methodology, results, observations and limitations.
